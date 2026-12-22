@@ -42,6 +42,7 @@ test("spreadsheet preserves untrusted strings as text", () => {
   );
 });
 test("review and delivery guards", async () => {
+  let limited = true;
   let role = "scanner",
     used = false,
     history = [],
@@ -67,6 +68,11 @@ test("review and delivery guards", async () => {
       case "dinner_passes":
         return Response.json([{ token_hash: ticket.hash, used_at: used }]);
       case "emails":
+        if (limited)
+          return Response.json(
+            { name: "daily_quota_exceeded" },
+            { status: 429 },
+          );
         sent.push(data);
         return Response.json({ id: "abc" });
       case "dinner_review":
@@ -108,6 +114,9 @@ test("review and delivery guards", async () => {
   assert.equal(reviews, 1);
   assert.equal(sent.length, 0);
   r.status = "approved";
+  assert.equal(await run("send"), 429);
+  assert.equal(history.length, 0);
+  limited = false;
   assert.equal(await run("send", { email: "override@example.org" }), 200);
   assert.equal(await run("send"), 409);
   used = true;
@@ -116,5 +125,6 @@ test("review and delivery guards", async () => {
   assert.equal(await run("resend", { request }), 200);
   assert.equal(await run("resend", { request }), 409);
   assert.deepEqual(sent[0].to, [r.email]);
+  assert.equal(sent[0].reply_to, "saumessmanagement@gmail.com");
   assert.deepEqual(sent[0], sent[1]);
 });

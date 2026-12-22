@@ -123,11 +123,19 @@ function Dashboard() {
     config: c = {},
     canApprove,
     canMail,
+    sentToday,
   } = data || {};
   const approved = rows.filter((r) => r.status === "approved");
+  const unsent = (r) =>
+    r.status === "approved" &&
+    r.dinner_passes &&
+    !r.dinner_passes.used_at &&
+    !r.dinner_passes.dinner_mail_log?.length;
   const visible = rows.filter(
     (r) =>
-      (status === "all" || status === r.status) &&
+      (status === "all" ||
+        status === r.status ||
+        (status === "unsent" && unsent(r))) &&
       (meal === "all" || meal === r.meal) &&
       [r.student, r.enrolment, r.email, r.reference, r.card]
         .join(" ")
@@ -273,6 +281,13 @@ function Dashboard() {
                 </article>
               ))}
             </section>
+            {Number.isInteger(sentToday) && (
+              <p className="mail-count">
+                <strong>{sentToday} dinner emails logged today</strong> ·
+                Includes resends. Resend Free resets at 5:30 am IST. Other
+                account activity also counts toward the 100-email limit.
+              </p>
+            )}
             {!canMail && (
               <p className="warning">
                 {!canApprove ? "Pass signing is not configured. " : ""}Email
@@ -312,6 +327,9 @@ function Dashboard() {
                       <option value="all">All statuses</option>
                       <option value="pending">Pending</option>
                       <option value="approved">Approved</option>
+                      <option value="unsent">
+                        Approved · unsent ({rows.filter(unsent).length})
+                      </option>
                       <option value="rejected">Rejected</option>
                     </select>
                     <select

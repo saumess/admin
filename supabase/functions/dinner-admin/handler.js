@@ -119,7 +119,16 @@ export function admin(env, qr, send = fetch) {
           ),
           all(requests + "&order=created_at,id"),
         ]);
-        return reply({ config, rows, queue, canMail, canApprove });
+        const midnight = new Date().toISOString().slice(0, 10) + "T00:00:00Z";
+        const sentToday = rows.reduce(
+          (count, row) =>
+            count +
+            (row.dinner_passes?.dinner_mail_log || []).filter(
+              (log) => Date.parse(log.sent_at) >= Date.parse(midnight),
+            ).length,
+          0,
+        );
+        return reply({ config, rows, queue, canMail, canApprove, sentToday });
       }
       if (["registration", "scanning", "resends"].includes(action)) {
         requireThat(typeof open === "boolean");
@@ -206,7 +215,8 @@ export function admin(env, qr, send = fetch) {
         body: JSON.stringify({
           from,
           to: [r.email],
-          subject: "SAU Mess · 30 December dinner pass",
+          reply_to: "saumessmanagement@gmail.com",
+          subject: "SAU Mess · " + r.meal + " dinner pass · 30 December 2026",
           text:
             "Your " +
             r.meal +
@@ -221,6 +231,8 @@ export function admin(env, qr, send = fetch) {
           ],
         }),
       });
+      if (sent.status === 429)
+        return reply({ ok: false, reason: "provider_limit" }, 429);
       requireThat(sent.ok, 502);
       const provider = (await sent.json()).id;
       requireThat(provider, 502);
