@@ -36,6 +36,12 @@ export function admin(env, qr, send = fetch) {
     from = env("DINNER_FROM");
   const canApprove = Boolean(seed && seed.length >= 32),
     canMail = Boolean(canApprove && mail && from);
+  const allowedOrigins = new Set([
+    (env("DINNER_ADMIN_ORIGIN") || "https://admin.saumess.in")
+      .trim()
+      .replace(/\/+$/, ""),
+    "https://feature-dinner-admin-2026.admin-9aj.pages.dev",
+  ]);
   return async (req) => {
     const origin = req.headers.get("origin");
     const headers = {
@@ -48,11 +54,7 @@ export function admin(env, qr, send = fetch) {
     function reply(body, status = 200) {
       return Response.json(body, { status, headers });
     }
-    if (
-      origin &&
-      origin !== (env("DINNER_ADMIN_ORIGIN") || "https://admin.saumess.in")
-    )
-      return reply({}, 403);
+    if (origin && !allowedOrigins.has(origin)) return reply({}, 403);
     if (origin) headers["access-control-allow-origin"] = origin;
     if (req.method === "OPTIONS")
       return new Response(null, { headers, status: 204 });

@@ -128,3 +128,38 @@ test("review and delivery guards", async () => {
   assert.equal(sent[0].reply_to, "saumessmanagement@gmail.com");
   assert.deepEqual(sent[0], sent[1]);
 });
+test("CORS allows only the admin site and exact HTTPS preview without granting access", async () => {
+  const handle = admin(env, null, async () => {
+    throw Error("unexpected request");
+  });
+  for (const origin of [
+    "https://admin.saumess.in",
+    "https://feature-dinner-admin-2026.admin-9aj.pages.dev",
+    "http://feature-dinner-admin-2026.admin-9aj.pages.dev",
+    "https://other.admin-9aj.pages.dev",
+    "https://feature-dinner-admin-2026.admin-9aj.pages.dev.example.org",
+  ]) {
+    const allowed = [
+      "https://admin.saumess.in",
+      "https://feature-dinner-admin-2026.admin-9aj.pages.dev",
+    ].includes(origin);
+    const pre = await handle(
+      new Request("https://example.org", {
+        method: "OPTIONS",
+        headers: { origin },
+      }),
+    );
+    assert.equal(pre.status, allowed ? 204 : 403);
+    assert.equal(
+      pre.headers.get("access-control-allow-origin"),
+      allowed ? origin : null,
+    );
+    const post = await handle(
+      new Request("https://example.org", {
+        method: "POST",
+        headers: { origin },
+      }),
+    );
+    assert.equal(post.status, allowed ? 401 : 403);
+  }
+});
