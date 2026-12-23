@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { breakdown, inGroup } from "./report";
+import Receipt from "./Receipt";
 import { sb, api } from "./supabase";
 import { excel } from "./export";
 import { matches } from "../supabase/functions/dinner-admin/handler";
@@ -87,6 +89,9 @@ function Dashboard() {
     [meal, choose] = useState("all"),
     [selected, pick] = useState(null),
     [busy, wait] = useState(false),
+    [updated, stamp] = useState(null),
+    [focus, start] = useState(false),
+    [preview, show] = useState(null),
     [msg, say] = useState("");
   async function run(action = "list", args = {}, confirmText) {
     if (busy || (confirmText && !window.confirm(confirmText))) return;
@@ -100,15 +105,21 @@ function Dashboard() {
       if (action !== "list") await api(action, args);
       const next = await api("list");
       set(next);
+      stamp(new Date());
+      show(null);
       pick(null);
       if (action !== "list")
         say(
           ["send", "resend"].includes(action)
             ? "Email accepted by provider."
-            : "Changes saved.",
+            : action === "approve"
+              ? "Approved. The pass is ready to send."
+              : action === "reject"
+                ? "Registration rejected."
+                : "Changes saved.",
         );
     } catch (e) {
-      if (action === "list") set(null);
+      if (action !== "receipt") set(null);
       say(e.message);
     } finally {
       wait(false);
@@ -125,28 +136,35 @@ function Dashboard() {
     canMail,
     sentToday,
   } = data || {};
-  const approved = rows.filter((r) => r.status === "approved");
-  const unsent = (r) =>
-    r.status === "approved" &&
-    r.dinner_passes &&
-    !r.dinner_passes.used_at &&
-    !r.dinner_passes.dinner_mail_log?.length;
+  const summary = breakdown(rows);
+  const total = summary[2];
+  const count = (key) => rows.filter((r) => inGroup(r, key)).length;
   const visible = rows.filter(
     (r) =>
-      (status === "all" ||
-        status === r.status ||
-        (status === "unsent" && unsent(r))) &&
+      inGroup(r, status) &&
       (meal === "all" || meal === r.meal) &&
       [r.student, r.enrolment, r.email, r.reference, r.card]
         .join(" ")
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
   );
-  const total = approved.reduce((n, r) => n + r.amount_inr, 0);
+  const current = visible.find((r) => r.id === selected) || visible[0];
+  const money = (n) => "₹" + n.toLocaleString("en-IN");
+  function openGroup(key) {
+    select("Registrations");
+    filter(key);
+    choose("all");
+    search("");
+    pick(null);
+    show(null);
+    start(key === "pending" || key === "unsent");
+  }
   function details(r, q) {
     const used = r.dinner_passes?.used_at,
       mailed = r.dinner_passes?.dinner_mail_log?.length;
     const id = r.id;
+    const ext = r.receipt_path?.split(".").pop().toLowerCase();
+    const save = () => run("receipt", { id, ext });
     return (
       <div className="details">
         <div>
@@ -161,16 +179,21 @@ function Dashboard() {
           </p>
           {r.reference && (
             <p>
-              UPI reference <b>{r.reference}</b>{" "}
-              <button
-                onClick={() =>
-                  run("receipt", { id, ext: r.receipt_path.split(".").pop() })
-                }
-              >
-                Download receipt
-              </button>
+              UPI reference <b>{r.reference}</b>
             </p>
           )}
+          {ext &&
+            (["png", "jpeg", "jpg"].includes(ext) ? (
+              preview === id ? (
+                <Receipt key={id} id={id} ext={ext} download={save} />
+              ) : (
+                <button onClick={() => show(id)}>View receipt</button>
+              )
+            ) : (
+              <button onClick={save}>
+                Download receipt ({ext.toUpperCase()})
+              </button>
+            ))}
         </div>
         <div>
           {used ? (
@@ -210,7 +233,7 @@ function Dashboard() {
                   run(
                     "approve",
                     { id, verified: true },
-                    "Confirm all checks for " +
+                    "Confirm identity and any applicable subscriber and bank checks for " +
                       r.student +
                       " (₹" +
                       r.amount_inr +
@@ -248,39 +271,48 @@ function Dashboard() {
             <p className="eyebrow">WEDNESDAY · 30 DECEMBER 2026</p>
             <h1>Special dinner</h1>
           </div>
-          <button disabled={busy} onClick={() => run()}>
-            ↻ Refresh
-          </button>
+          <div className="refresh">
+            {updated && data && <small>Updated {date(updated)} IST</small>}
+            <button disabled={busy} onClick={() => run()}>
+              ↻ Refresh
+            </button>
+          </div>
         </div>
         <div role="status">{busy ? "Working…" : msg}</div>
         {data && (
           <fieldset disabled={busy}>
-            <section className="stats">
+            <section className="stats" aria-label="Registration shortcuts">
               {[
-                [
-                  "Pending review",
-                  rows.filter((r) => r.status === "pending").length,
-                ],
-                [
-                  "Veg approved",
-                  approved.filter((r) => r.meal === "Veg").length,
-                ],
-                [
-                  "Non-veg approved",
-                  approved.filter((r) => r.meal === "Non-veg").length,
-                ],
-                ["Approved amount", "₹" + total.toLocaleString("en-IN")],
-                [
-                  "Checked in",
-                  approved.filter((r) => r.dinner_passes?.used_at).length,
-                ],
-              ].map(([label, n]) => (
-                <article key={label}>
+                ["all", "Registrations", rows.length],
+                ["pending", "Review pending", total.pending],
+                ["approved", "Approved", total.approved],
+                ["unsent", "Send passes", count("unsent")],
+                ["used", "Checked in", total.served],
+              ].map(([key, label, n]) => (
+                <button
+                  key={key}
+                  aria-pressed={tab === "Registrations" && status === key}
+                  onClick={() => openGroup(key)}
+                >
                   {label}
                   <strong>{n}</strong>
-                </article>
+                </button>
               ))}
             </section>
+            <div className="summary">
+              <span>
+                Approved meals{" "}
+                <b>
+                  {summary[0].approved} veg · {summary[1].approved} non-veg
+                </b>
+              </span>
+              <span>
+                Approved amount <b>{money(total.amount)}</b>
+              </span>
+              <button onClick={() => select("Statistics")}>
+                View statistics →
+              </button>
+            </div>
             {Number.isInteger(sentToday) && (
               <p className="mail-count">
                 <strong>{sentToday} dinner emails logged today</strong> ·
@@ -295,18 +327,24 @@ function Dashboard() {
               </p>
             )}
             <nav>
-              {["Registrations", "Resend requests", "Event controls"].map(
-                (t) => (
-                  <button
-                    key={t}
-                    aria-pressed={t === tab}
-                    onClick={() => select(t)}
-                  >
-                    {t}
-                    {t === "Resend requests" ? " (" + queue.length + ")" : ""}
-                  </button>
-                ),
-              )}
+              {[
+                "Registrations",
+                "Resend requests",
+                "Statistics",
+                "Event controls",
+              ].map((t) => (
+                <button
+                  key={t}
+                  aria-pressed={t === tab}
+                  onClick={() => {
+                    select(t);
+                    show(null);
+                  }}
+                >
+                  {t}
+                  {t === "Resend requests" ? " (" + queue.length + ")" : ""}
+                </button>
+              ))}
             </nav>
             <section className="panel">
               {tab === "Registrations" ? (
@@ -317,25 +355,40 @@ function Dashboard() {
                       aria-label="Search"
                       placeholder="Search name, ID, email, card or UPI"
                       value={query}
-                      onChange={(e) => search(e.target.value)}
+                      onChange={(e) => {
+                        search(e.target.value);
+                        pick(null);
+                        show(null);
+                      }}
                     />
                     <select
                       aria-label="Status"
                       value={status}
-                      onChange={(e) => filter(e.target.value)}
+                      onChange={(e) => {
+                        filter(e.target.value);
+                        start(false);
+                        pick(null);
+                        show(null);
+                      }}
                     >
                       <option value="all">All statuses</option>
                       <option value="pending">Pending</option>
                       <option value="approved">Approved</option>
                       <option value="unsent">
-                        Approved · unsent ({rows.filter(unsent).length})
+                        Approved · unsent ({count("unsent")})
                       </option>
+                      <option value="sent">Pass sent</option>
+                      <option value="used">Checked in</option>
                       <option value="rejected">Rejected</option>
                     </select>
                     <select
                       aria-label="Meal"
                       value={meal}
-                      onChange={(e) => choose(e.target.value)}
+                      onChange={(e) => {
+                        choose(e.target.value);
+                        pick(null);
+                        show(null);
+                      }}
                     >
                       <option value="all">All meals</option>
                       <option>Veg</option>
@@ -350,43 +403,143 @@ function Dashboard() {
                       ↓ Excel ({visible.length})
                     </button>
                   </div>
+                  {["pending", "unsent"].includes(status) &&
+                    visible.length > 0 && (
+                      <div className="work">
+                        <strong>
+                          {visible.length}{" "}
+                          {status === "pending" ? "to review" : "to send"}
+                        </strong>
+                        {focus && visible.length > 1 && (
+                          <button
+                            onClick={() => {
+                              pick(
+                                visible[
+                                  (visible.indexOf(current) + 1) %
+                                    visible.length
+                                ].id,
+                              );
+                              show(null);
+                            }}
+                          >
+                            Skip for now →
+                          </button>
+                        )}
+                        <button
+                          onClick={() => {
+                            start(!focus);
+                            pick(null);
+                            show(null);
+                          }}
+                        >
+                          {focus ? "Show list" : "Work one by one"}
+                        </button>
+                      </div>
+                    )}
                   {!visible.length && (
                     <p className="empty">
                       {rows.length
-                        ? "No matching records."
+                        ? focus && !query && meal === "all"
+                          ? "Queue clear. No more records to process."
+                          : "No matching records."
                         : "No registrations yet."}
                     </p>
                   )}
-                  {visible.map((r) => (
-                    <div className="record" key={r.id}>
-                      <button
-                        className="row"
-                        aria-expanded={selected === r.id}
-                        onClick={() => pick(selected === r.id ? null : r.id)}
-                      >
-                        <span>
-                          <strong>{r.student}</strong>
-                          <small>
-                            {r.enrolment} · {date(r.created_at)}
-                          </small>
-                        </span>
-                        <span>{r.meal}</span>
-                        <span>₹{r.amount_inr}</span>
-                        <span className={r.status}>{r.status}</span>
-                        <span>
-                          {r.dinner_passes?.used_at
-                            ? "Used"
-                            : r.dinner_passes?.dinner_mail_log?.length
-                              ? "Sent"
-                              : r.status === "approved"
-                                ? "Unsent"
-                                : "Review"}{" "}
-                          ›
-                        </span>
+                  {focus
+                    ? current && <div key={current.id}>{details(current)}</div>
+                    : visible.map((r) => (
+                        <div className="record" key={r.id}>
+                          <button
+                            className="row"
+                            aria-expanded={selected === r.id}
+                            onClick={() => {
+                              pick(selected === r.id ? null : r.id);
+                              show(null);
+                            }}
+                          >
+                            <span>
+                              <strong>{r.student}</strong>
+                              <small>
+                                {r.enrolment} · {date(r.created_at)}
+                              </small>
+                            </span>
+                            <span>{r.meal}</span>
+                            <span>₹{r.amount_inr}</span>
+                            <span className={r.status}>{r.status}</span>
+                            <span>
+                              {r.dinner_passes?.used_at
+                                ? "Used"
+                                : r.dinner_passes?.dinner_mail_log?.length
+                                  ? "Sent"
+                                  : r.status === "approved"
+                                    ? "Unsent"
+                                    : r.status === "pending"
+                                      ? "Review"
+                                      : "Details"}{" "}
+                              ›
+                            </span>
+                          </button>
+                          {selected === r.id && details(r)}
+                        </div>
+                      ))}
+                </>
+              ) : tab === "Statistics" ? (
+                <>
+                  <h2>Meal planning</h2>
+                  <p>
+                    Only approved registrations count toward meals and amounts.
+                    Pending requests are shown separately.
+                  </p>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Measure</th>
+                        {summary.map((x) => (
+                          <th key={x.meal}>{x.meal}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {[
+                        ["Approved", "approved"],
+                        ["Subscribers", "subscribers"],
+                        ["Non-subscribers", "guests"],
+                        ["Approved amount", "amount"],
+                        ["Checked in", "served"],
+                        ["Yet to check in", "left"],
+                        ["Pending review", "pending"],
+                      ].map(([label, key]) => (
+                        <tr key={key}>
+                          <th scope="row">{label}</th>
+                          {summary.map((x) => (
+                            <td key={x.meal}>
+                              {key === "left"
+                                ? x.approved - x.served
+                                : key === "amount"
+                                  ? money(x.amount)
+                                  : x[key]}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <h2>Registration details</h2>
+                  <div className="links">
+                    {[
+                      ["sent", "Pass sent"],
+                      ["unsent", "Awaiting email"],
+                      ["rejected", "Rejected"],
+                    ].map(([key, label]) => (
+                      <button key={key} onClick={() => openGroup(key)}>
+                        {label} ({count(key)}) →
                       </button>
-                      {selected === r.id && details(r)}
-                    </div>
-                  ))}
+                    ))}
+                  </div>
+                  <p>
+                    Pass sent counts each registration once, including any that
+                    have checked in.
+                  </p>
                 </>
               ) : tab === "Resend requests" ? (
                 <>
