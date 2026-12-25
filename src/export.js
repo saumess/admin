@@ -22,7 +22,7 @@ export function excel(rows) {
   const entries = [
     [
       "Name",
-      "University ID",
+      "Mobile number",
       "Email",
       "Category",
       "Meal",
@@ -36,7 +36,7 @@ export function excel(rows) {
     ],
     ...rows.map((r) => [
       r.student,
-      r.enrolment,
+      r.mobile,
       r.email,
       r.category,
       r.meal,

@@ -143,7 +143,7 @@ function Dashboard() {
     (r) =>
       inGroup(r, status) &&
       (meal === "all" || meal === r.meal) &&
-      [r.student, r.enrolment, r.email, r.reference, r.card]
+      [r.student, r.mobile, r.email, r.reference, r.card]
         .join(" ")
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
@@ -171,7 +171,7 @@ function Dashboard() {
           <strong>{r.student}</strong>
           <p>{r.email}</p>
           <p>
-            {r.category} · {r.enrolment} · {r.meal}
+            {r.category} · {r.mobile} · {r.meal}
           </p>
           <p>
             {r.card ? "Card " + r.card : "Non-subscriber"} · ₹{r.amount_inr} ·{" "}
@@ -353,7 +353,7 @@ function Dashboard() {
                     <input
                       type="search"
                       aria-label="Search"
-                      placeholder="Search name, ID, email, card or UPI"
+                      placeholder="Search name, mobile, email, card or UPI"
                       value={query}
                       onChange={(e) => {
                         search(e.target.value);
@@ -460,7 +460,7 @@ function Dashboard() {
                             <span>
                               <strong>{r.student}</strong>
                               <small>
-                                {r.enrolment} · {date(r.created_at)}
+                                {r.mobile} · {date(r.created_at)}
                               </small>
                             </span>
                             <span>{r.meal}</span>
@@ -552,7 +552,7 @@ function Dashboard() {
                       <article key={q.id}>
                         <p>
                           {date(q.created_at)} · {q.email} · {q.category} ·{" "}
-                          {q.enrolment}
+                          {q.mobile}
                         </p>
                         {found.length === 1 ? (
                           details(found[0], q)

@@ -12,19 +12,19 @@ const sample = [
   },
   {
     meal: "Non-veg",
-    amount_inr: 70,
+    amount_inr: 50,
     card: "2",
     status: "approved",
     dinner_passes: { used_at: "now", dinner_mail_log: [{}, {}] },
   },
   {
     meal: "Non-veg",
-    amount_inr: 170,
+    amount_inr: 150,
     status: "approved",
     dinner_passes: { dinner_mail_log: [{}] },
   },
   { meal: "Veg", amount_inr: 80, status: "pending" },
-  { meal: "Non-veg", amount_inr: 170, status: "rejected" },
+  { meal: "Non-veg", amount_inr: 150, status: "rejected" },
 ];
 test("Meal counts and amount exclude unapproved registrations", () => {
   const [veg, non, total] = breakdown(sample);
@@ -36,7 +36,7 @@ test("Meal counts and amount exclude unapproved registrations", () => {
     approved: 3,
     subscribers: 2,
     guests: 1,
-    amount: 240,
+    amount: 200,
     served: 1,
     pending: 1,
   });

@@ -21,12 +21,14 @@ const env = (k) =>
 const r = {
   email: "staff@example.org",
   category: "Staff",
-  enrolment: "NIL",
+  mobile: "+919876543210",
   status: "approved",
   meal: "Veg",
 };
-test("staff NIL never matches another address", () => {
+test("resend requires matching mobile, category and email", () => {
   assert(!matches({ ...r, email: "other@example.org" }, r));
+  assert(!matches({ ...r, mobile: "+919876543211" }, r));
+  assert(!matches({ ...r, category: "UG" }, r));
   assert(matches(r, r));
 });
 test("spreadsheet preserves untrusted strings as text", () => {

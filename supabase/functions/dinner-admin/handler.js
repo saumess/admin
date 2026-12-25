@@ -25,7 +25,8 @@ function requireThat(ok, code = 400) {
 }
 export const matches = (q, r) =>
   q.email === r.email &&
-  q.enrolment === r.enrolment &&
+  Boolean(r.mobile) &&
+  q.mobile === r.mobile &&
   q.category === r.category &&
   r.status !== "rejected";
 export function admin(env, qr, send = fetch) {
@@ -207,6 +208,15 @@ export function admin(env, qr, send = fetch) {
       const image = qr(0, "M");
       image.addData(token);
       image.make();
+      const meal = r.meal === "Veg" ? "Vegetarian" : "Non-Vegetarian";
+
+      const studentName = String(r.student || "Student")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+
       const sent = await send("https://api.resend.com/emails", {
         method: "POST",
         headers: {
@@ -218,16 +228,60 @@ export function admin(env, qr, send = fetch) {
           from,
           to: [r.email],
           reply_to: "saumessmanagement@gmail.com",
-          subject: "SAU Mess · " + r.meal + " dinner pass · 30 December 2026",
-          text:
-            "Your " +
-            r.meal +
-            " dinner pass for 30 December 2026 is attached. Save the QR and show it at the " +
-            r.meal +
-            " counter. It works once. Please bring your ID and do not share this pass.\n\nQuestions? saumessmanagement@gmail.com",
+
+          subject: "Special Dinner Pass | SAU Mess – 30 December 2026",
+
+          text: `Dear ${r.student || "Student"},
+    
+    Your dinner pass is attached to this email. Please present the QR code at the respective food counter and carry your university ID for verification. 
+    NOTE: Each QR code is valid for one-time use only. Kindly do not share it with anyone.
+    Regards,
+   Mess Committee 2026–27
+  
+
+   SAU Mess Website: https://saumess.in
+   Share Feedback: https://saumess.in/feedback
+   Contact Us : saumessmanagement@gmail.com`,
+
+          html: `
+      <div style="font-family:Arial,sans-serif;
+                  font-size:14px;
+                  line-height:1.6;
+                  color:#000000;">
+
+        <p>Dear ${studentName},</p>
+
+      
+
+        <p>
+          Your dinner pass is attached to this email. Please present the QR code at the respective food counter and carry your university ID for verification. 
+        </p>
+
+        <p>
+          <strong> NOTE: Each QR code is valid for one-time use only.</strong>
+          Kindly do not share it with anyone.
+        </p>
+
+        <p>
+          Regards,<br>
+          <strong>Mess Committee 2026–27</strong><br>
+          
+        </p>
+
+        <p>
+          <a href="https://saumess.in">SAU Mess Website</a>
+          &nbsp;|&nbsp;
+          <a href="https://saumess.in/feedback">Share Feedback</a>
+          &nbsp;|&nbsp;
+          <a href="mailto:saumessmanagement@gmail.com">Contact Us</a>
+        </p>
+
+      </div>
+    `,
+
           attachments: [
             {
-              filename: "SAU-dinner.gif",
+              filename: "SAU-Mess-Dinner-Pass.gif",
               content: image.createDataURL(8, 32).split(",")[1],
             },
           ],
