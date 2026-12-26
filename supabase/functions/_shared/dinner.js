@@ -280,7 +280,19 @@ export function handler(action, env, send = fetch) {
           });
           if (!removed.ok) console.error("Receipt cleanup required");
         }
-        throw saved.status === 409 ? 409 : 503;
+        if (saved.status !== 409) throw 503;
+        // Map only known unique indexes. Never return database messages or details.
+        const failure = await saved.json().catch(() => null);
+        if (failure?.code === "23505" && typeof failure.message === "string") {
+          const match = /unique constraint "(dinner_(?:email|card|payment)_once)"/.exec(failure.message);
+          const reason = {
+            dinner_email_once: "duplicate_email",
+            dinner_card_once: "duplicate_card",
+            dinner_payment_once: "duplicate_payment",
+          }[match?.[1]];
+          if (reason) return reply(409, { accepted: false, reason });
+        }
+        throw 409;
       }
       return reply(201, { accepted: true });
     } catch (err) {

@@ -10,6 +10,7 @@ const upi = "2581427620001972023@cnrb";
 test("Fund destination, pricing, mobile validation and manual resend", async () => {
   let cfg = { registration_open: true, resend_requests_open: true, upi };
   const saved = [];
+  let conflict;
   async function send(url, options) {
     if (url.includes("rpc/dinner_allow")) return Response.json(true);
     if (url.includes("dinner_events?")) return Response.json([cfg]);
@@ -24,6 +25,11 @@ test("Fund destination, pricing, mobile validation and manual resend", async () 
       url.endsWith("dinner_registrations") ||
       url.endsWith("dinner_resend_requests")
     ) {
+      if (conflict) return Response.json({
+        code: "23505",
+        message: 'duplicate key value violates unique constraint "' + conflict + '"',
+        details: 'Private details must not leave the server',
+      }, { status: 409 });
       saved.push(JSON.parse(options.body));
       return Response.json({});
     }
@@ -84,6 +90,20 @@ test("Fund destination, pricing, mobile validation and manual resend", async () 
     assert.equal((await call("register", form)).status, 201);
     assert.equal(saved.at(-1).mobile, "+919876543210");
     assert.equal("enrolment" in saved.at(-1), false);
+    if (isSub && meal === "Non-veg") {
+      for (const [index, reason] of [
+        ["dinner_email_once", "duplicate_email"],
+        ["dinner_card_once", "duplicate_card"],
+        ["dinner_payment_once", "duplicate_payment"],
+        ["another_index", null],
+      ]) {
+        conflict = index;
+        const response = await call("register", form);
+        assert.equal(response.status, 409);
+        assert.deepEqual(await response.json(), reason ? { accepted: false, reason } : { accepted: false });
+      }
+      conflict = undefined;
+    }
   }
   assert.equal((await call("resend-request", contact)).status, 202);
   assert.equal(saved.at(-1).mobile, "+919876543210");
