@@ -256,7 +256,7 @@ export function handler(action, env, send = fetch) {
       const amount = prices[row.card ? "subscriber" : "guest"][row.meal];
       check(d.payment === undefined || d.payment === "at_dinner");
       if (d.payment === "at_dinner") {
-        check(amount > 0 && d.reference === undefined && d.receipt === undefined);
+        check(row.card !== null && amount > 0 && d.reference === undefined && d.receipt === undefined);
         row.pay_at_dinner = true;
       } else if (amount) {
         row.reference = field(d.reference).toUpperCase();

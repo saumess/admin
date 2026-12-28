@@ -112,8 +112,8 @@ test("Fund destination, pricing, mobile validation and manual resend", async () 
       if (card) form.set("card", card);
       const free = card && meal === "Veg";
       const result = await call("register", form);
-      assert.equal(result.status, free ? 400 : 201);
-      if (!free) {
+      assert.equal(result.status, card && !free ? 201 : 400);
+      if (card && !free) {
         assert.equal(saved.at(-1).pay_at_dinner, true);
         assert.equal(saved.at(-1).reference, undefined);
         assert.equal(saved.at(-1).receipt_path, undefined);
