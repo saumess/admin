@@ -113,7 +113,9 @@ function Dashboard() {
           ["send", "resend"].includes(action)
             ? "Email accepted by provider."
             : action === "approve"
-              ? "Approved. The pass is ready to send."
+              ? "Approved."
+              : action === "collect"
+                ? "Payment recorded and registration approved."
               : action === "reject"
                 ? "Registration rejected."
                 : "Changes saved.",
@@ -177,6 +179,7 @@ function Dashboard() {
             {r.card ? "Card " + r.card : "Non-subscriber"} · ₹{r.amount_inr} ·{" "}
             {r.status}
           </p>
+          {r.pay_at_dinner && <p><b>{r.status === "approved" ? "Collected at dinner" : r.status === "pending" ? "Due at dinner" : "Pay at dinner · rejected"}</b></p>}
           {r.reference && (
             <p>
               UPI reference <b>{r.reference}</b>
@@ -222,7 +225,9 @@ function Dashboard() {
             <>
               <p>
                 Check identity{r.card ? " and the subscriber roster" : ""}.
-                {r.amount_inr
+                {r.pay_at_dinner
+                  ? " Collect ₹" + r.amount_inr + " before approving. Check for a previous payment first."
+                  : r.amount_inr
                   ? " Verify the bank credit against the reference."
                   : ""}
               </p>
@@ -231,8 +236,11 @@ function Dashboard() {
                 disabled={!canApprove}
                 onClick={() =>
                   run(
-                    "approve",
-                    { id, verified: true },
+                    r.pay_at_dinner ? "collect" : "approve",
+                    { id, verified: true, collected: r.pay_at_dinner ? r.amount_inr : undefined },
+                    r.pay_at_dinner
+                      ? "Confirm you received ₹" + r.amount_inr + " from " + r.student + " and verified their details. Approve this meal?"
+                      :
                     "Confirm identity and any applicable subscriber and bank checks for " +
                       r.student +
                       " (₹" +
@@ -241,7 +249,7 @@ function Dashboard() {
                   )
                 }
               >
-                Approve
+                {r.pay_at_dinner ? "Received ₹" + r.amount_inr + " · Approve" : "Approve"}
               </button>{" "}
               <button
                 className="reject"
@@ -286,7 +294,7 @@ function Dashboard() {
                 ["all", "Registrations", rows.length],
                 ["pending", "Review pending", total.pending],
                 ["approved", "Approved", total.approved],
-                ["unsent", "Send passes", count("unsent")],
+                ["unsent", "Send emails", count("unsent")],
                 ["used", "Checked in", total.served],
               ].map(([key, label, n]) => (
                 <button
@@ -309,6 +317,9 @@ function Dashboard() {
               <span>
                 Approved amount <b>{money(total.amount)}</b>
               </span>
+              <button aria-pressed={status === "due"} onClick={() => openGroup("due")}>
+                Pay at dinner · {total.due} due · {money(total.outstanding)}
+              </button>
               <button onClick={() => select("Statistics")}>
                 View statistics →
               </button>
@@ -372,7 +383,8 @@ function Dashboard() {
                       }}
                     >
                       <option value="all">All statuses</option>
-                      <option value="pending">Pending</option>
+                      <option value="pending">Pending review</option>
+                      <option value="due">Pay at dinner · unpaid</option>
                       <option value="approved">Approved</option>
                       <option value="unsent">
                         Approved · unsent ({count("unsent")})
@@ -465,7 +477,7 @@ function Dashboard() {
                             </span>
                             <span>{r.meal}</span>
                             <span>₹{r.amount_inr}</span>
-                            <span className={r.status}>{r.status}</span>
+                            <span className={r.status}>{inGroup(r, "due") ? "Due" : r.status}</span>
                             <span>
                               {r.dinner_passes?.used_at
                                 ? "Used"
@@ -474,7 +486,7 @@ function Dashboard() {
                                   : r.status === "approved"
                                     ? "Unsent"
                                     : r.status === "pending"
-                                      ? "Review"
+                                      ? (r.pay_at_dinner ? "Collect" : "Review")
                                       : "Details"}{" "}
                               ›
                             </span>
@@ -487,8 +499,7 @@ function Dashboard() {
                 <>
                   <h2>Meal planning</h2>
                   <p>
-                    Only approved registrations count toward meals and amounts.
-                    Pending requests are shown separately.
+                    Plan for approved meals plus unpaid dinner bookings. Only approved amounts count as collected.
                   </p>
                   <table>
                     <thead>
@@ -507,6 +518,9 @@ function Dashboard() {
                         ["Approved amount", "amount"],
                         ["Checked in", "served"],
                         ["Yet to check in", "left"],
+                        ["Pay at dinner · unpaid", "due"],
+                        ["Amount due at dinner", "outstanding"],
+                        ["Approved + unpaid dinner bookings", "planned"],
                         ["Pending review", "pending"],
                       ].map(([label, key]) => (
                         <tr key={key}>
@@ -515,7 +529,8 @@ function Dashboard() {
                             <td key={x.meal}>
                               {key === "left"
                                 ? x.approved - x.served
-                                : key === "amount"
+                                : key === "planned" ? x.approved + x.due
+                                : key === "amount" || key === "outstanding"
                                   ? money(x.amount)
                                   : x[key]}
                             </td>

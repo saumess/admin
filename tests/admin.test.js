@@ -114,6 +114,14 @@ test("review and delivery guards", async () => {
   assert.equal(await run("approve"), 409);
   assert.equal(await run("approve", { verified: true }), 200);
   assert.equal(reviews, 1);
+  assert.equal(await run("collect", { verified: true, collected: 80 }), 409);
+  r.pay_at_dinner = true;
+  r.amount_inr = 80;
+  assert.equal(await run("approve", { verified: true }), 409);
+  assert.equal(await run("collect", { verified: true, collected: 50 }), 409);
+  assert.equal(await run("collect", { collected: 80 }), 409);
+  assert.equal(await run("collect", { verified: true, collected: 80 }), 200);
+  assert.equal(reviews, 2);
   assert.equal(sent.length, 0);
   r.status = "approved";
   assert.equal(await run("send"), 429);

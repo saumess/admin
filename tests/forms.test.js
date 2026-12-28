@@ -105,6 +105,28 @@ test("Fund destination, pricing, mobile validation and manual resend", async () 
       conflict = undefined;
     }
   }
+  for (const card of [null, "M-123"]) {
+    for (const meal of ["Veg", "Non-veg"]) {
+      const form = new FormData();
+      for (const [key, value] of Object.entries({ ...contact, meal, student: "Test", payment: "at_dinner" })) form.set(key, value);
+      if (card) form.set("card", card);
+      const free = card && meal === "Veg";
+      const result = await call("register", form);
+      assert.equal(result.status, free ? 400 : 201);
+      if (!free) {
+        assert.equal(saved.at(-1).pay_at_dinner, true);
+        assert.equal(saved.at(-1).reference, undefined);
+        assert.equal(saved.at(-1).receipt_path, undefined);
+      }
+      form.set("reference", "TEST12345");
+      assert.equal((await call("register", form)).status, 400);
+      form.delete("reference");
+      form.set("payment", "invalid");
+      assert.equal((await call("register", form)).status, 400);
+      form.delete("payment");
+      if (!free) assert.equal((await call("register", form)).status, 400);
+    }
+  }
   assert.equal((await call("resend-request", contact)).status, 202);
   assert.equal(saved.at(-1).mobile, "+919876543210");
   assert.equal(

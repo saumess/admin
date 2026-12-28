@@ -28,6 +28,7 @@ export function excel(rows) {
       "Meal",
       "Mess card",
       "Amount INR",
+      "Payment",
       "UPI reference",
       "Status",
       "Pass emails logged",
@@ -42,6 +43,9 @@ export function excel(rows) {
       r.meal,
       r.card,
       r.amount_inr,
+      r.pay_at_dinner
+        ? (r.status === "approved" ? "Collected at dinner" : r.status === "pending" ? "Due at dinner" : "Rejected")
+        : r.amount_inr ? "UPI" : "No charge",
       r.reference,
       r.status,
       r.dinner_passes?.dinner_mail_log?.length ?? 0,

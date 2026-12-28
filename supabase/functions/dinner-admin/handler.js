@@ -90,7 +90,7 @@ export function admin(env, qr, send = fetch) {
       );
       requireThat(operator[0]?.role === "admin" && operator[0].active, 403);
       requireThat(Number(req.headers.get("content-length") || 0) < 2048, 413);
-      const { action, id, request, open, verified } = await req.json();
+      const { action, id, request, open, verified, collected } = await req.json();
       const change = async (name, values) =>
         requireThat(
           await db("rpc/dinner_admin_action", {
@@ -168,8 +168,14 @@ export function admin(env, qr, send = fetch) {
           },
         });
       }
-      if (action === "approve" || action === "reject") {
-        const yes = action === "approve";
+      if (["approve", "collect", "reject"].includes(action)) {
+        const yes = action !== "reject";
+        // An older dashboard must never approve an unpaid counter booking.
+        if (yes) {
+          requireThat(r.pay_at_dinner
+            ? action === "collect" && collected === r.amount_inr && collected > 0
+            : action === "approve", 409);
+        }
         requireThat(
           r.status === "pending" && (!yes || (canApprove && verified === true)),
           409,
@@ -218,32 +224,33 @@ export function admin(env, qr, send = fetch) {
         .replace(/'/g, "&#39;");
 
       const sent = await send("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          authorization: "Bearer " + mail,
-          "content-type": "application/json",
-          "Idempotency-Key": "dinner/" + (request || id),
-        },
-        body: JSON.stringify({
-          from,
-          to: [r.email],
-          reply_to: "saumessmanagement@gmail.com",
+  method: "POST",
+  headers: {
+    authorization: "Bearer " + mail,
+    "content-type": "application/json",
+    "Idempotency-Key": "dinner/" + (request || id),
+  },
+  body: JSON.stringify({
+    from,
+    to: [r.email],
+    reply_to: "saumessmanagement@gmail.com",
 
-          subject: "Special Dinner Pass | SAU Mess – 30 December 2026",
+    subject: "Special Dinner Registration Confirmed | SAU Mess",
 
-          text: `Dear ${r.student || "Student"},
-    
-    Your dinner pass is attached to this email. Please present the QR code at the respective food counter and carry your university ID for verification. 
-    NOTE: Each QR code is valid for one-time use only. Kindly do not share it with anyone.
-    Regards,
-   Mess Committee 2026–27
-  
+    text: `Dear ${r.student || "Student"},
 
-   SAU Mess Website: https://saumess.in
-   Share Feedback: https://saumess.in/feedback
-   Contact Us : saumessmanagement@gmail.com`,
+Your registration for the Special Dinner on 30 December 2026 has been confirmed.
 
-          html: `
+We look forward to celebrating with you. Enjoy your dinner!
+
+Regards,
+Mess Committee 2026–27
+
+SAU Mess Website: https://saumess.in
+Share Feedback: https://saumess.in/feedback
+Contact Us: saumessmanagement@gmail.com`,
+
+    html: `
       <div style="font-family:Arial,sans-serif;
                   font-size:14px;
                   line-height:1.6;
@@ -251,21 +258,20 @@ export function admin(env, qr, send = fetch) {
 
         <p>Dear ${studentName},</p>
 
-      
-
         <p>
-          Your dinner pass is attached to this email. Please present the QR code at the respective food counter and carry your university ID for verification. 
+          Your registration for the
+          <strong>Special Dinner on 30 December 2026</strong>
+          has been confirmed.
         </p>
 
         <p>
-          <strong> NOTE: Each QR code is valid for one-time use only.</strong>
-          Kindly do not share it with anyone.
+          We look forward to celebrating with you.
+          Enjoy your dinner!
         </p>
 
         <p>
           Regards,<br>
-          <strong>Mess Committee 2026–27</strong><br>
-          
+          <strong>Mess Committee 2026–27</strong>
         </p>
 
         <p>
@@ -278,15 +284,8 @@ export function admin(env, qr, send = fetch) {
 
       </div>
     `,
-
-          attachments: [
-            {
-              filename: "SAU-Mess-Dinner-Pass.gif",
-              content: image.createDataURL(8, 32).split(",")[1],
-            },
-          ],
-        }),
-      });
+  }),
+});
       if (sent.status === 429)
         return reply({ ok: false, reason: "provider_limit" }, 429);
       requireThat(sent.ok, 502);
@@ -303,3 +302,4 @@ export function admin(env, qr, send = fetch) {
     }
   };
 }
+

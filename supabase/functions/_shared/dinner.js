@@ -254,7 +254,11 @@ export function handler(action, env, send = fetch) {
           (row.card === null || /^[A-Z0-9/-]{2,35}$/.test(row.card)),
       );
       const amount = prices[row.card ? "subscriber" : "guest"][row.meal];
-      if (amount) {
+      check(d.payment === undefined || d.payment === "at_dinner");
+      if (d.payment === "at_dinner") {
+        check(amount > 0 && d.reference === undefined && d.receipt === undefined);
+        row.pay_at_dinner = true;
+      } else if (amount) {
         row.reference = field(d.reference).toUpperCase();
         check(/^[A-Z0-9]{8,35}$/.test(row.reference));
         const file = await receipt(d.receipt);

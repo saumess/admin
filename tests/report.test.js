@@ -39,6 +39,8 @@ test("Meal counts and amount exclude unapproved registrations", () => {
     amount: 200,
     served: 1,
     pending: 1,
+    due: 0,
+    outstanding: 0,
   });
   assert.equal(breakdown([])[2].amount, 0);
 });
@@ -61,4 +63,14 @@ test("Resends count once and used or missing passes cannot enter send queue", ()
     ),
     false,
   );
+});
+test("counter bookings stay out of collected revenue until approved", () => {
+  const r = { pay_at_dinner: true, status: "pending", amount_inr: 80, meal: "Veg" };
+  assert.equal(inGroup(r, "due"), true);
+  assert.equal(inGroup(r, "pending"), false);
+  const total = breakdown([r, {...r, status:"rejected"}, {...r, status:"approved"}])[2];
+  assert.equal(total.due, 1);
+  assert.equal(total.amount, 80);
+  assert.equal(total.outstanding, 80);
+  assert.equal(total.approved, 1);
 });
